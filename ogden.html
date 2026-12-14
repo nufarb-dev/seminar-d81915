@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>סמינר התפתחותי 2026–2027</title>
+<style>
+  html,body{margin:0;height:100%;background:#F7EDE2;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#4F6F67}
+  .wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+  .card{background:#fff;border:3px solid #F6BD60;border-radius:24px;padding:36px 32px;max-width:380px;width:100%;text-align:center;box-shadow:0 8px 30px rgba(79,111,103,.12)}
+  h1{margin:0 0 6px;font-size:28px}
+  .sub{margin:0 0 6px;font-size:16px;color:#F28482;font-weight:700}
+  p{margin:0 0 22px;font-size:17px}
+  input[type=password]{width:100%;box-sizing:border-box;font-size:20px;padding:12px 14px;border:2px solid #84A59D;border-radius:14px;text-align:center;direction:ltr;outline:none}
+  input[type=password]:focus{border-color:#F6BD60}
+  label{display:flex;gap:8px;align-items:center;justify-content:center;margin:14px 0 0;font-size:15px}
+  button{margin-top:18px;width:100%;font-size:20px;font-weight:700;padding:12px;border:0;border-radius:14px;background:#84A59D;color:#fff;cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait}
+  .err{color:#F28482;font-weight:700;min-height:22px;margin-top:12px;font-size:16px}
+  .wait{display:none;font-size:18px}
+  body.auto .card form{display:none} body.auto .wait{display:block}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card">
+  <h1>סמינר התפתחותי</h1>
+  <div class="sub">2026–2027 · חומרי לימוד</div>
+  <div class="wait">פותח...</div>
+  <form id="f">
+  <p>כדי להיכנס צריך סיסמה</p>
+  <input type="password" id="pw" autocomplete="current-password" autofocus>
+  <label><input type="checkbox" id="rem" checked> לזכור אותי במכשיר הזה</label>
+  <button id="b">כניסה</button>
+  <div class="err" id="e"></div>
+  </form>
+</div></div>
+<script>
+const PARTS=["ogden.1.bin", "ogden.2.bin"], K='seminar_pw';
+async function openWith(pw){
+  const parts=await Promise.all(PARTS.map(async u=>{const r=await fetch(u);if(!r.ok)throw new Error('net');return new Uint8Array(await r.arrayBuffer())}));
+  const buf=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
+  const salt=buf.slice(0,16), iv=buf.slice(16,28), ct=buf.slice(28);
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);
+  return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+async function go(pw,fromSaved){
+  const b=document.getElementById('b'), e=document.getElementById('e');
+  b.disabled=true; b.textContent='פותח...'; e.textContent='';
+  let html;
+  try{ html=await openWith(pw); }
+  catch(err){
+    document.body.classList.remove('auto'); b.disabled=false; b.textContent='כניסה';
+    if(fromSaved){ localStorage.removeItem(K); sessionStorage.removeItem(K); return; }
+    e.textContent=(err&&err.name==='OperationError')?'הסיסמה לא נכונה':'משהו לא עבד. נסו לרענן את הדף';
+    return;
+  }
+  if(!fromSaved){ sessionStorage.setItem(K,pw); if(document.getElementById('rem').checked) localStorage.setItem(K,pw); else localStorage.removeItem(K); }
+  document.open(); document.write(html); document.close();
+}
+document.getElementById('f').addEventListener('submit',ev=>{ev.preventDefault(); go(document.getElementById('pw').value,false);});
+const saved=sessionStorage.getItem(K)||localStorage.getItem(K); if(saved){document.body.classList.add('auto'); go(saved,true);}
+</script>
+</body>
+</html>
